@@ -22,7 +22,7 @@ BEGIN
 END;
 ```
 ### lấy thông tin tài khoản KH
-```
+```sql
 PROCEDURE sptvdt_accountlisti_get
     (
             p_Account in varchar2,
