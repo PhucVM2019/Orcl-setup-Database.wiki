@@ -526,3 +526,33 @@ BEGIN
         preturncode:=1;
 END;
 ```
+
+### lấy thông tin ứng viên
+```sql
+PROCEDURE sptvdt_infoadvisory
+    (
+        pIDABROKERCDE   IN VARCHAR2,
+        rs OUT PKG_FPTS_GLOBAL.ref_cursor
+    )
+   IS
+   /*
+     - 2019-08-16 18:21:28 PhucVM
+     - Description: Lấy tên thông tin ứng viên
+   */
+BEGIN
+ OPEN rs FOR
+    select ABROKERNAME,
+           ATITLE,
+           (extract(year from sysdate)- AYEAROFBIRTH) as YearOld,
+           (extract(year from sysdate) - AYEAROFCERT) as AyearOfcert,
+           AYEAROFCERT,
+           AINVESTINGTYPE,
+           ASKYPE,
+           APROFILEIMAGE,
+           ADESC
+
+        from TTVDT_BROKERPROFILE P
+            where(p.ABROKERCDE = pIDABROKERCDE);
+
+END;
+```
