@@ -357,3 +357,163 @@ EXCEPTION
 
 end ;
 ```
+### Update trạng thái hiệu lực của Job thu đầu ngày 1h00 AM
+```sql
+PROCEDURE sptvdt_advicejob_up(
+    p_aid        in varchar2,   --aid từ danh sách thông tin dịch vụ cung cấp trước đó bởi view TVDT.VTVDT_ADVICERES
+    p_stt           in number,  --1: thu tren front thanh cong,  -1: thu tren front ko thanh cong
+    p_returncode    out number,
+    p_returnmess    out varchar2
+)
+
+  /*
+    -- Creator: DucKT
+    -- Description: Update trạng thái hiệu lực của Job thu đầu ngày 1h00 AM
+    */
+is
+  v_check number(10);
+  v_atblid timestamp(9);
+
+  v_aclientcode varchar2 (10);
+  v_packfeecode varchar2 (100);
+  v_feetype varchar2 (20);
+  v_quantity number (38);
+  v_brokerid varchar2 (30);
+  v_fromdate varchar2 (30);
+  v_todate varchar2 (30);
+  v_regby varchar2 (50);
+  v_amount number(30);
+  v_aratio number(30);
+  v_returnmess varchar2 (100);
+  v_returncode  number(10);
+  v_status number(10);
+
+begin
+   v_atblid:=TO_TIMESTAMP(p_aid,'DD-MON-YYYY HH24:MI:SS.FF9');
+    begin
+        select count(1) into v_check
+        from TTVDT_DINVESTINGINFO d
+        where  d.aid = v_atblid;
+    end;
+    if (v_check = 0) then
+        p_returncode := -1;
+        p_returnmess := 'Không có tài khoản nào đăng ký TVDT!';
+        return;
+    end if;
+
+    BEGIN
+        SELECT
+            a.acustaccount,
+            a.apackfeeid,
+            a.amethod ,
+            a.aquantity,
+            a.abrokercde ,
+            a.afromdate,
+            a.atodate ,
+            a.acreatbyuser,
+            a.amount,
+            a.afeerate,  -- Tỉ lệ phí
+            a.astatus
+         INTO
+            v_aclientcode,
+            v_packfeecode ,
+            v_feetype ,
+            v_quantity ,
+            v_brokerid ,
+            v_fromdate ,
+            v_todate ,
+            v_regby,
+            v_amount,
+            v_aratio,  -- Tỉ lệ phí
+            v_status
+         FROM   ttvdt_dinvestinginfo a
+         WHERE   a.aid = v_atblid;
+         --to_char(a.aid,'DD-MON-YYYY HH24:MI:SS.FF9') = p_aid;
+
+     END;
+
+    if (p_stt = 1) then -- Thu thành công
+         if (v_status = 3) then
+            v_status := 1;
+         end if;
+
+         -- Khi thu được: cập nhật sang Fee
+         fee.spfee_feecomm_reg_i(
+              p_aid=>p_aid,
+              p_aclientcode=> v_aclientcode,
+              p_packfeecode=> v_packfeecode,
+              p_feerate =>  v_aratio, -- Tỉ lệ phí
+              p_feetype=> v_feetype,
+              p_quantity=> v_quantity,
+              p_brokerid=> v_brokerid,
+              p_fromdate=> v_fromdate,
+              p_todate=> v_todate,
+              p_regby=> v_regby,
+              p_status=> v_status,
+              preturncode=> v_returncode,
+              preturnmess=> v_returnmess
+            );
+           if (v_returncode = 1) then -- Thành công
+                 -- Log
+                insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                    values ( SYSTIMESTAMP , v_atblid, 'thudaungay_fee', v_returncode, 'preturnmess: ' || v_returnmess ||
+                     ': p_aid: ' || p_aid || '; p_aclientcode: ' || v_aclientcode ||'; p_packfeecode: ' || v_packfeecode ||'; p_feerate: ' || v_aratio
+                     ||'; p_feetype: ' || v_feetype  ||'; p_quantity: ' || v_quantity ||'; p_brokerid: ' || v_brokerid
+                      ||'; p_fromdate: ' || v_fromdate  ||'; p_todate: ' || v_todate  ||'; p_regby: ' || v_regby ||'; p_status: ' || v_status
+
+                      ,sysdate );
+
+                update ttvdt_dinvestinginfo
+                set astatus = 1 --Tình trạng: -1 bị từ chối, 0 chờ phê  duyệt, 1 có hiệu lực, 2  Hết hiệu lực,
+                   ,afeestatus = 1
+                   ,apayfixuser = 'EzTVDT' -- người thu phí trả trước
+                    ,apayfixdate = sysdate     -- ngày thu phí
+                where to_char(aid,'DD-MON-YYYY HH24:MI:SS.FF9') = p_aid and astatus = 3;
+
+                update ttvdt_dinvestinginfo
+                set
+                   afeestatus = 1
+                   ,apayfixuser = 'EzTVDT' -- người thu phí trả trước
+                   ,apayfixdate = sysdate     -- ngày thu phí
+                where to_char(aid,'DD-MON-YYYY HH24:MI:SS.FF9') = p_aid and astatus = 2 and afeestatus = -1;
+
+                p_returncode := 1;
+                p_returnMess := 'Success'  ;
+                -- Log
+                insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                    values ( SYSTIMESTAMP , v_atblid, 'thudaungay_tvdt', p_returncode,p_returnMess, sysdate );
+           else
+                -- Cung cấp thông tin sang Fee ko thành công
+                insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                values ( SYSTIMESTAMP , v_atblid , 'thudaungay_fee', v_returncode,'preturnmess: ' || v_returnmess ||
+                 'p_aid: ' || p_aid || '; p_aclientcode: ' || v_aclientcode ||'; p_packfeecode: ' || v_packfeecode ||'; p_feerate: ' || v_aratio
+                     ||'; p_feetype: ' || v_feetype  ||'; p_quantity: ' || v_quantity ||'; p_brokerid: ' || v_brokerid
+                      ||'; p_fromdate: ' || v_fromdate  ||'; p_todate: ' || v_todate  ||'; p_regby: ' || v_regby ||'; p_status: ' || v_status
+
+                      ,sysdate );
+           end if;
+
+    else -- Thu không thành công
+
+          p_returncode := p_stt;
+          p_returnmess := 'Fee thu phi false';
+
+          insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+          values ( SYSTIMESTAMP , v_atblid , 'thuphidaungay', p_returncode, p_returnmess, sysdate );
+
+    end if;
+
+    p_returncode := v_returncode;
+    p_returnmess := v_returnmess;
+    -----------------------------Ngoai le
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_returncode:=-1;
+        p_returnmess:=sqlcode || ': ' || sqlerrm;
+         insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                            values ( SYSTIMESTAMP ,SYSTIMESTAMP, 'thuphidaungay', p_returncode,p_returnMess, sysdate );
+
+end;
+```
+
