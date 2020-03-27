@@ -1,0 +1,208 @@
+### Hủy dịch vụ tư vấn đầu tư
+```sql
+PROCEDURE sptvdt_adviceinvest_cancel
+   (
+        p_atblid            in varchar2, -- ID
+        p_acancelbyuser     in varchar2, -- Người hủy
+        p_aclientcode       in varchar2, -- STK
+        p_apackfeecode      in varchar2, -- Mã phí TVĐT
+        p_abrokerid         in varchar2, -- BrokerCDE
+        p_astatus           in varchar2, -- PHONE/FLOOR
+        p_acomment          in varchar2 default null,
+
+        p_returncode        out number,
+        p_returnmess        out varchar2
+    )
+      /*
+     - CreatBy: DucKT
+     - Description: Hủy dịch vụ tư vấn đầu tư
+     - Pages: Pages/Account/AdviceInvest_Cancel.aspx
+   */
+as
+  v_check number(10);
+  v_returncode  number(10);
+  v_returnmess varchar2 (100);
+  v_astatus number(10);
+  v_atblid timestamp(9);
+
+BEGIN
+   v_atblid:=TO_TIMESTAMP(p_atblid,'DD-MON-YYYY HH24:MI:SS.FF9');
+    begin
+        select count(1) into v_check
+        from ttvdt_dinvestinginfo a
+        where a.aid = v_atblid;
+    end;
+
+    if(v_check =0 ) then
+        p_returncode := -1;
+        p_returnmess := 'Không có tài khoản nào đăng ký TVDT!';
+        return;
+    end if;
+    begin
+        select a.astatus into v_astatus
+        from ttvdt_dinvestinginfo a
+        where  a.aid = v_atblid;
+    end;
+
+    -- Hủy dịch vụ tại EzFee
+    fee.spfee_feecomm_reject
+    (
+         p_aclientcode=> p_aclientcode,
+         p_apackfeecode=> p_apackfeecode,
+         p_brokerid=> p_abrokerid,
+         p_cancelby=> p_acancelbyuser,
+         p_phonefloor=> p_astatus, -- PHONE/FLOOR
+         p_status => v_astatus,  -- 1 Hiệu lực, 2 hết hiệu lực, 3 chờ hiệu lực
+         p_returncode=>v_returncode,
+         p_returnmess=>v_returnmess
+    );
+    -- Update tình trạng tại EzTVDT
+     if (v_returncode = 1) then -- Hủy fee thành công
+       update tvdt.ttvdt_dinvestinginfo a
+            set a.astatus = 2, --Tình trạng: -1 bị từ chối, 0 chờ phê  duyêt, 1 có hiệu lực, 2  Hết hiệu lực, 3 chờ hiệu lực
+                a.atodate  = trunc(sysdate),
+                a.acancelbyuser = p_acancelbyuser,
+                a.acomment = p_acomment,
+                a.acanceldate = SYSDATE
+       where a.aid = v_atblid;
+
+       v_returncode := 1;
+       v_returnmess := 'Success !';
+
+     end if;
+    --------------------------------------
+    p_returncode := v_returncode; -- 1 KH hủy thành công
+    p_returnmess := v_returnmess;
+    -----------------------------Ngoai le
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_returncode:=-1;
+        p_returnmess:=sqlcode || ': ' || sqlerrm;
+END;
+```
+### Cuối ngày 20h00, Hệ thống sẽ tự động cập các bản ghi FCS chưa phê duyệt thành từ chối
+```sql
+PROCEDURE sptvdt_adviceinvest_clear
+(
+  p_returncode out number,  --1: Thanh cong; -1: Loi
+  p_returnMess out varchar2
+)
+/*
+  Create by: DucKT
+  Description:: Cuối ngày 20h00, Hệ thống sẽ tự động cập các bản ghi FCS chưa phê duyệt thành từ chối.
+*/
+
+is
+v_tblid timestamp;
+v_tblidFee varchar2(50);
+v_method varchar2(20);
+v_amount number(30);
+v_acustaccount varchar2(10);
+
+begin
+   for cur in (
+      select a.aid, a.amethod, a.amount, a.acustaccount
+        from tvdt.ttvdt_dinvestinginfo a
+        where trunc(a.acreatdate) = trunc(sysdate)
+              and a.astatus = 0
+              and a.aplace = 0
+    )
+
+  loop
+        begin
+            --v_tblid:= to_char(cur.aid,'DD-MON-YYYY HH24:MI:SS.FF9');
+            v_tblid:=cur.aid;
+            v_method:= cur.amethod;
+            v_amount:= cur.amount;
+            v_acustaccount:= cur.acustaccount;
+
+                    if (v_method in ('DAILY','MONTH','WEEK')) then
+                       -- Nhả treo: 1: treo,2: nha ,3:thu khi duoc phe duyet, 4:thu cho TH dang ki online
+                        trd.sptrd_advisoryfee
+                            (
+                             pclientcode=> v_acustaccount,
+                             ptvdtfeeID => '', -- nha tien truyen id null
+                             pamount=> v_amount,
+                             ptype=> 2,
+                             perrcode=>p_returncode,
+                             preturnmess=>p_returnMess
+                             );
+                        -- Nhả treo
+
+                        if (p_returncode = 0) then
+                           begin
+                                -- Update tình trạng tại EzTVDT
+                                update ttvdt_dinvestinginfo
+                                    set astatus = -1, --Tình trạng: -1 bị từ chối, 0 chờ phê  duyệt, 1 có hiệu lực, 2  Hết hiệu lực, 3 chờ hiệu lực
+                                    arejectbyuser = 'EOD',
+                                    arejectdate = sysdate
+                                --where to_char(aid,'DD-MON-YYYY HH24:MI:SS.FF9')  = v_tblid;
+                                where aid  = v_tblid;
+                                commit;
+                                  --------------------------------------
+                                p_returncode := 1;
+                                p_returnMess := 'Success';
+
+                                -- Log
+                                insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                                values ( SYSTIMESTAMP ,TO_TIMESTAMP(v_tblid,'DD-MON-YYYY HH24:MI:SS.FF9'), 'tvdt_reject', p_returncode,p_returnMess, sysdate );
+
+                                exception when others then
+
+                                    p_returncode :=-2;
+                                    p_returnMess :=sqlcode || ': ' || sqlerrm;
+                                    ----log error
+                                insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                                values ( SYSTIMESTAMP ,TO_TIMESTAMP(v_tblid,'DD-MON-YYYY HH24:MI:SS.FF9'), 'tvdt_reject', p_returncode,p_returnMess, sysdate );
+
+                            end;
+                        else
+
+                               ----log error
+                               insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                               values ( SYSTIMESTAMP ,TO_TIMESTAMP(v_tblid,'DD-MON-YYYY HH24:MI:SS.FF9'), 'tvdt_reject_unhold', p_returncode,p_returnMess, sysdate );
+
+                        end if;
+
+                    else
+                       -- Update tình trạng tại EzTVDT
+                       begin
+                            update ttvdt_dinvestinginfo
+                                set astatus = -1, --Tình trạng: -1 bị từ chối, 0 chờ phê  duyệt, 1 có hiệu lực, 2  Hết hiệu lực
+                                arejectbyuser = 'EOD',
+                                arejectdate = sysdate
+                            --where to_char(aid,'DD-MON-YYYY HH24:MI:SS.FF9') = v_tblid;
+                            where aid = v_tblid;
+                            commit;
+                              --------------------------------------
+                            p_returncode := 1;
+                            p_returnMess := 'Success';
+                             -- Log
+                            insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                            values ( SYSTIMESTAMP ,v_tblid, 'tvdt_reject', p_returncode,p_returnMess, sysdate );
+
+                            exception when others then
+                                p_returncode :=-2;
+                                p_returnMess :=sqlcode || ': ' || sqlerrm;
+                                ----log error
+                            insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+                            values ( SYSTIMESTAMP ,v_tblid, 'tvdt_reject', p_returncode,p_returnMess, sysdate );
+
+                        end;
+                    end if;
+
+        end;
+
+
+  end loop;
+Exception
+    when others then
+        p_returncode:=-2;
+        p_returnMess:=sqlcode || ': ' || sqlerrm;
+        ----log error
+        insert into ttvdt_expirepacklog a (a.aid, a.atblid, a.amodule, a.astatus, a.anote, a.aupdtime)
+        values ( SYSTIMESTAMP ,SYSTIMESTAMP, 'tvdt_reject', p_returncode,p_returnMess, sysdate );
+end;
+```
+
