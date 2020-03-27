@@ -266,3 +266,94 @@ BEGIN
         p_returnmess:=sqlcode || ': ' || sqlerrm;
 END;
 ```
+
+### Từ chối đăng ký TVDT
+```sql
+PROCEDURE sptvdt_adviceinvest_reject(
+
+    p_atblid           in varchar2,     -- ID
+    p_arejectbyuser    in varchar2,     -- Người reject
+    p_amethod          in varchar2,     -- Phương thức
+    p_aclientcode      in varchar2 ,    -- Số TK
+    p_amount           in number ,      -- Số tiền
+
+    p_returncode        out number,
+    p_returnmess        out varchar2
+)
+    /*
+    -- Creator: DucKT
+    -- Description: Từ chối đăng ký TVDT
+    -- Page: /Pages/Account/AdviceInvest_Approve.aspx
+    */
+is
+  v_check number(10);
+  v_atblid timestamp(9);
+  v_returnmess varchar2 (100);
+  v_returncode  number(10);
+begin
+    v_atblid:=TO_TIMESTAMP(p_atblid,'DD-MON-YYYY HH24:MI:SS.FF9');
+    begin
+        select count(1) into v_check
+        from ttvdt_dinvestinginfo a
+        where a.aid = v_atblid;
+    end;
+
+    if(v_check =0 ) then
+        p_returncode := -1;
+        p_returnmess := 'Không có tài khoản nào đăng ký TVDT!';
+        return;
+    end if;
+
+
+    if (p_amethod = 'DAILY' or p_amethod = 'MONTH' or p_amethod = 'WEEK') then
+       -- treo: 1 , 2: nha ,3:thu khi duoc phe duyet, 4:thu cho TH dang ki online
+        trd.sptrd_advisoryfee
+            (
+             pclientcode=> p_aclientcode,
+             ptvdtfeeID => '', -- nha tien truyen id null
+             pamount=> p_amount,
+             ptype=> 2,
+             perrcode=>v_returncode,
+             preturnmess=>v_returnmess
+             );
+        -- Nhả treo
+
+        if (v_returncode = 0) then
+            -- Update tình trạng tại EzTVDT
+            update ttvdt_dinvestinginfo
+                set astatus = -1, --Tình trạng: -1 bị từ chối, 0 chờ phê  duyệt, 1 có hiệu lực, 2  Hết hiệu lực
+                arejectbyuser = p_arejectbyuser,
+                arejectdate = sysdate
+            where aid = v_atblid;
+              --------------------------------------
+            v_returncode := 1;
+            v_returnmess := 'Reject thành công ';
+            commit;
+        end if;
+
+    else
+       -- Update tình trạng tại EzTVDT
+        update ttvdt_dinvestinginfo
+            set astatus = -1, --Tình trạng: -1 bị từ chối, 0 chờ phê  duyệt, 1 có hiệu lực, 2  Hết hiệu lực
+            arejectbyuser = p_arejectbyuser,
+            arejectdate = sysdate
+        where aid = v_atblid;
+          --------------------------------------
+        v_returncode := 1;
+        v_returnmess := 'Reject thành công ';
+    end if;
+
+
+    p_returncode := v_returncode;
+    p_returnmess := v_returnmess;
+
+    -----------------------------Ngoai le
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_returncode:=-1;
+        p_returnmess:=sqlcode || ': ' || sqlerrm;
+
+
+end ;
+```
