@@ -727,3 +727,36 @@ open rs for
       ;
 END;
 ```
+
+### lấy ra top 3 đánh giá
+```sql
+PROCEDURE sptvdt_rate_broker_list
+   (
+        p_abrokercde in varchar2,
+        rs OUT pkg_fpts_global.ref_cursor
+    )
+   IS
+
+    --lấy ra top 3 đánh giá của broker
+    --2019-10-01 12:17:55 PhucVM
+
+BEGIN
+    OPEN rs FOR
+    select
+        p.acustaccount as acustaccount,
+        p.aratepoint   as aratepoint,
+        p.aratecmt     as aratecmt,
+        p.acreatedate  as acreatedate
+    from(
+            select a.acustaccount,
+                   a.aratepoint,
+                   a.aratecmt,
+                   to_char(a.acreatedate,'DD/MM/YYYY HH24:MI') as acreatedate
+            from ttvdt_dbrokerrate a
+            where (a.abrokercde = p_abrokercde)and (a.aratecmt is not null)
+            order by a.abrokerrateid desc
+            --order by a.acreatedate desc
+        )p
+    where rownum <=3;
+END;
+```
