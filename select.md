@@ -556,3 +556,55 @@ BEGIN
 
 END;
 ```
+
+### lấy thông tin ứng viên
+```sql
+PROCEDURE sptvdt_infoadvisory_get
+    (
+        pIDABROKERCDE   IN VARCHAR2,
+        rs OUT PKG_FPTS_GLOBAL.ref_cursor
+    )
+   IS
+   /*
+     - 2019-08-16 18:21:28 PhucVM
+     - Description: Lấy tên thông tin ứng viên
+     --tên, chức danh, tuổi, số năm kinh nghiệm, skyper, mô tả, mail, sdt,khu vực, điểm, đánh giá, ngày
+     -- đnáh giá, tên báo cáo tvdt, id báo cáo.
+     --pIDABROKERCDE = HIENTTT
+   */
+BEGIN
+ OPEN rs FOR
+
+    select
+            NVL(p.asector,'-1') as asector,
+            NVL(p.asectoren,'-1') as asectoren,
+            p.aprofileid,
+            p.abrokercde,
+            P.ABROKERNAME,
+            NVL(P.ATITLE,'-1') as ATITLE,
+            NVL((extract(year from sysdate) - P.AYEAROFBIRTH),'-1') as YearOld,
+           (extract(year from sysdate) - P.AYEAROFCERT + 1) as AyearOfcert,
+           NVL(C.investingtypename,'-1')   as investingtypename,
+           NVL(C.investingtypenameen,'-1') as investingtypenameen,
+           NVL(P.ASKYPE,'-1') as ASKYPE,
+           NVL(P.ADESC,'-1') as ADESC,
+           p.aprofileimage,
+           NVL(B.aemail,'-1') as AEMAIL,
+           NVL(B.aphone,'-1') as APHONE,
+           B.ADEPTNAME as ADEPTNAME,
+           B.ACOSTCENTER,
+           ROUND(avg( NVL(a.ARATEPOINT,0)),1)  as MediumScore,
+           count(a.ARATEPOINT) as RatingNumber
+
+    from TTVDT_BROKERPROFILE P left join FEE.VFEE_BROKER B on P.abrokercde = B.abrokercde
+        left join tvdt.TTVDT_PINVESTINGTYPELIST D on D.investingbrokercde = P.abrokercde
+        left join tvdt.TTVDT_PINVESTINGTYPE c on c.INVESTINGTYPECDE = D.investingtypecde
+        left join TVDT.TTVDT_DBROKERRATE a on  b.abrokercde=  a.abrokercde
+
+where(p.ABROKERCDE = pIDABROKERCDE) and P.astatus = '1'
+    group by p.asector,p.asectoren,p.aprofileid,  p.abrokercde, P.ATITLE, P.ABROKERNAME, P.AYEAROFBIRTH
+             ,P.AYEAROFCERT, C.investingtypename, C.investingtypenameen,P.ASKYPE
+             , P.ADESC, p.aprofileimage, B.aemail, B.aphone,B.ADEPTNAME, B.ACOSTCENTER;
+
+END;
+```
