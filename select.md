@@ -608,3 +608,122 @@ where(p.ABROKERCDE = pIDABROKERCDE) and P.astatus = '1'
 
 END;
 ```
+
+## search
+```sql
+PROCEDURE sptvdt_list_advisorylist2
+     (
+            --search
+            p_abrokername      in nvarchar2,    -- tên chuyên viên
+            p_investingtypecde in varchar2,     -- trường phái đầu tư
+            p_acost            in varchar2,     -- khu vực
+            p_AYEAROFCERT_min  in number,       /* -1: ALL , 1/3/6/10 năm  */
+            p_AYEAROFCERT_max  in number,       /* -1: ALL , 2/5/10/100 năm*/
+            /*p_pageIndex        in number,        --cái truyền lên sau mỗi lần click
+            p_pageSize         in number , */     --hiển thị 10 bản ghi 1 lần ex p_pageSize := 10
+            p_listbrk_rand     in varchar2,  --HUNGNQ,TUCTT,THAODTP,NGANNK,ANHPD
+
+            p_count out number,
+            rs      OUT pkg_fpts_global.ref_cursor
+      )
+       IS
+        /*
+         2019-08-20 14:51:32 AnhNK,
+         2019-09-20 17:22:19 PhucVM update
+         Description: Lấy danh sách ứng viên
+                     : Tìm kiếm danh sách ứng viên theo dk
+                     : lấy ra số bản ghi brolek theo đk truyền vào
+                     : sử dụng cả cho lúc load trang lấy danh sách broker
+         biến khu vực truyền vào 'all - ALL' & 'HN - 1' or 'DN - 3' or 'HCM - 2'
+         --*Chỉ lấy ra danh sách broker đã được niêm yết phí*--
+       */
+       v_count number; --đếm
+BEGIN
+
+    begin
+        select count(1) into v_count
+    from (
+        select  a.APROFILEID,
+              a.abrokercde,
+              a.ABROKERNAME, --tên
+              NVL(a.atitle,-1) as atitle, --chuc danh
+              b.acostcenter as ADEPTNAME,   -- khu vuc
+              TO_CHAR(extract(year from sysdate) - to_number(a.AYEAROFCERT) + 1) as AYEAROFCERT,
+              ROUND(avg( NVL(d.ARATEPOINT,-1)),1) as ARATEPOINT --diem trung binh
+
+      from TVDT.TTVDT_BROKERPROFILE a
+           inner join FEE.VFEE_BROKER b on a.abrokercde = b.abrokercde
+           left join TVDT.TTVDT_DBROKERRATE d on d.abrokercde = a.abrokercde
+           left join TVDT.TTVDT_PINVESTINGTYPELIST f on f.investingbrokercde = a.abrokercde
+           left join tvdt.TTVDT_PINVESTINGTYPE e on e.INVESTINGTYPECDE = f.investingtypecde
+           inner join tvdt.TTVDT_BROKERKLISTINGFEE p on a.abrokercde = p.abrokercde
+      where
+        (INSTR(a.abrokername,p_abrokername)> 0 or p_abrokername is null)  --ten
+         and (INSTR(e.INVESTINGTYPECDE,p_investingtypecde) > 0 or p_investingtypecde is null) --truong phai
+         and (b.acostcenter=p_acost or p_acost ='all') --Khu vực
+         and ((p_AYEAROFCERT_min = -1) or (extract(year from sysdate) - a.AYEAROFCERT +1)>=p_AYEAROFCERT_min)
+         and ((p_AYEAROFCERT_max = -1) or (extract(year from sysdate) - a.AYEAROFCERT +1)<=p_AYEAROFCERT_max)
+         and  a.astatus = '1'
+
+      group by a.APROFILEID,
+                 a.abrokercde,
+                 a.ABROKERNAME, --tên
+                 a.atitle, --chuc danh
+                 b.acostcenter,   -- khu vuc
+                 a.AYEAROFCERT
+    );
+    exception
+        when no_data_found then
+        begin
+           p_count := 0;
+        end;
+
+    end;
+   p_count := v_count;
+open rs for
+ select    g.APROFILEID,
+                  g.abrokercde,
+                  g.ABROKERNAME,--tên
+                  g.ADEPTNAME,   -- khu vuc
+                  g.atitle,
+                  g.AYEAROFCERT, --nam kinh nghiem
+                  g.ARATEPOINT as ARATEPOINT, --diem trung binh
+                  rownum as stt
+        from(
+             select  a.APROFILEID,
+                      a.abrokercde,
+                      a.ABROKERNAME, --tên
+                      NVL(a.atitle,-1) as atitle, --chuc danh
+                      b.acostcenter as ADEPTNAME,   -- khu vuc
+                      TO_CHAR(extract(year from sysdate) - to_number(a.AYEAROFCERT) + 1) as AYEAROFCERT,
+                      ROUND(avg( NVL(d.ARATEPOINT,-1)),1) as ARATEPOINT --diem trung binh
+
+             from TVDT.TTVDT_BROKERPROFILE a
+                   inner join FEE.VFEE_BROKER b on a.abrokercde = b.abrokercde
+                   left join TVDT.TTVDT_DBROKERRATE d on d.abrokercde = a.abrokercde
+                   left join TVDT.TTVDT_PINVESTINGTYPELIST f on f.investingbrokercde = a.abrokercde
+                   left join tvdt.TTVDT_PINVESTINGTYPE e on e.INVESTINGTYPECDE = f.investingtypecde
+                   inner join tvdt.TTVDT_BROKERKLISTINGFEE p on a.abrokercde = p.abrokercde
+             where
+                  (INSTR(a.abrokername,p_abrokername)> 0 or p_abrokername is null)  --ten
+                 and (INSTR(e.INVESTINGTYPECDE,p_investingtypecde) > 0 or p_investingtypecde is null) --truong phai
+                 and (b.acostcenter=p_acost or p_acost ='all') --Khu vực
+                 and ((p_AYEAROFCERT_min = -1) or (extract(year from sysdate) - a.AYEAROFCERT +1)>=p_AYEAROFCERT_min)
+                 and ((p_AYEAROFCERT_max = -1) or (extract(year from sysdate) - a.AYEAROFCERT +1)<=p_AYEAROFCERT_max)
+                 and  a.astatus = '1'
+                 and (instr(p_listbrk_rand,a.abrokercde||',')=0 or p_listbrk_rand is null)
+             group by a.APROFILEID,
+                         a.abrokercde,
+                         a.ABROKERNAME, --tên
+                         a.atitle, --chuc danh
+                         b.acostcenter,   -- khu vuc
+                         a.AYEAROFCERT
+             order by dbms_random.value ) g
+             where rownum <=10
+
+
+
+      --order by dbms_random.value
+      ;
+END;
+```
