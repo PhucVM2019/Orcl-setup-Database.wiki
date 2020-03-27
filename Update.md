@@ -516,4 +516,92 @@ EXCEPTION
 
 end;
 ```
+### Hủy dịch vụ tư vấn đầu tư web
+```sql
+PROCEDURE sptvdt_aviceinvest_cancel_web
+   (
+        p_atblid            in varchar2,        --id của bản ghi.
+        p_acancelbyuser     in varchar2 default null,
+        p_comment           in varchar2 default null,
 
+        p_returncode        out number,
+        p_returnmess        out varchar2
+    )
+      /*
+     - CreatBy:phucvm
+     - Description: Hủy dịch vụ tư vấn đầu tư web
+   */
+   as
+    v_check number(10);
+    v_atblid timestamp(9);
+    v_astatus number(10);
+    v_amethod varchar2(30);
+
+
+
+BEGIN
+    v_atblid:=TO_TIMESTAMP(p_atblid,'DD-MON-YYYY HH24:MI:SS.FF9');
+
+    begin
+        select count(1) into v_check
+        from ttvdt_dinvestinginfo a
+        where a.aid = v_atblid;
+    end;
+
+    if(v_check =0 ) then
+        p_returncode := -1;
+        p_returnmess := 'Không có tài khoản nào đăng ký TVDT!';
+        return;
+    end if;
+
+    begin
+        select a.astatus into v_astatus
+        from ttvdt_dinvestinginfo a
+        where  a.aid= v_atblid;
+    end;
+
+    begin
+        select a.amethod into v_amethod
+        from ttvdt_dinvestinginfo a
+        where  a.aid = v_atblid;
+    end;
+
+
+    --Begin Hủy bản ghi hiệu lực
+    if (v_astatus = 1) then
+        update ttvdt_dinvestinginfo a
+            set
+                a.arealtodate   =  sysdate,
+                a.acancelbyuser = p_acancelbyuser,
+                a.atodate       = trunc(sysdate),
+                a.ACOMMENT      = trim(p_comment)
+
+        where a.aid = v_atblid;
+        --commit;
+    end if;
+
+    -- hủy bản ghi chờ hiệu lực
+    if (v_astatus = 3) then
+          update ttvdt_dinvestinginfo a
+             set
+                a.arealtodate   =  sysdate,
+                a.acancelbyuser = p_acancelbyuser,
+                a.ACOMMENT      = trim(p_comment),
+                a.atodate       = trunc(sysdate),
+                a.astatus       = 2
+          where a.aid = v_atblid;
+          --commit;
+
+    end if;
+    --------------------------------------
+    p_returncode := 1;
+    p_returnmess := 'SUCCESS';
+    -----------------------------Ngoai le
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_returncode:=-1;
+        p_returnmess:='Có lỗi xảy ra trong quá trình xử lý, quý khách vui lòng thực hiện lại';
+commit;
+END;
+```
