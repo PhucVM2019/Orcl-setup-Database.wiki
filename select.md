@@ -270,3 +270,52 @@ begin
     order by d.atodate desc;
 end;
 ```
+
+### Danh sách Broker của tôi
+```sql
+PROCEDURE sptvdt_aviceinvest_mylist
+  (
+   p_custaccount in varchar2,
+   rs            out pkg_fpts_global.ref_cursor
+  )
+  as
+   /*
+    -- Creator:2019-09-11 14:12:46 PhucVM
+    -- Description: Danh sách Broker của tôi
+    --a.astatus co cac Tình trạng: 0 chờ phê duyệt, -1 bị từ chối, 1 có hiệu lực, 2  Hết hiệu lực ,3 : cho xu ly
+    */
+BEGIN
+   OPEN rs FOR
+   Select
+        to_char(a.aid,'DD-MON-YYYY HH24:MI:SS.FF9') as atblid,
+        c.abrokername,
+        case
+           when a.amethod = 'DAILY' then   to_char((d.afeerate),'999,999,999,999')  || ' đ/ngày'
+           when a.amethod = 'MONTH' then   to_char((d.afeerate),'999,999,999,999')  || ' đ/tháng'
+           when a.amethod = 'WEEK' then   to_char((d.afeerate),'999,999,999,999')  || ' đ/tuần'
+           when a.amethod = 'NAV' then  '0' ||d.afeerate || '% GTTS ròng bình quân/tháng'
+           when a.amethod = 'GTGD' then  '0' ||d.afeerate || '% GTGD'
+        end as apackfeename,  -- biểu phí
+        --d.adesc as apackfeename,
+        to_char(a.atodate,'dd/mm/yyyy' )  ATODATE,
+        a.amethod,
+        a.acustaccount, --so tk khach, ng huy| p_cancelby
+        a.apackfeeid,   --ma goi phi
+        a.abrokercde,    --mã broker
+        c.APROFILEIMAGE,
+        d.amethod,
+        a.astatus as statusFee,
+        case when a.arealtodate is null then 0
+		     when c.astatus = 2 then 1 -- Broker nghỉ việc
+			 else 1  end
+        as Dahuy -- 0 Đang hiệu lực, 1 : Chờ xác nhận hủy
+
+   from TVDT.TTVDT_DINVESTINGINFO a
+        inner join tvdt.TTVDT_BROKERPROFILE c on a.abrokercde = c.abrokercde
+        inner join fee.vfee_packfee_tvdt d on a.apackfeeid = d.apackfeecde
+
+   where
+        a.acustaccount = p_custaccount
+        and a.astatus in(1,3);
+END;
+```
