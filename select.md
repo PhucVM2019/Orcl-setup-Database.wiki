@@ -319,3 +319,83 @@ BEGIN
         and a.astatus in(1,3);
 END;
 ```
+### Danh sách mã phí + tên đang được Yết bởi broker
+```sql
+PROCEDURE sptvdt_brokerfeeprofile_list
+  (
+    p_abrokercde  in varchar2 default null,
+    rs            out pkg_fpts_global.ref_cursor,
+    rs2           out pkg_fpts_global.ref_cursor,
+    rs3           out pkg_fpts_global.ref_cursor
+)
+  /*
+    -- 2019-08-28 16:35:37 PhucVM
+    -- Description: Danh sách mã phí + tên đang được Yết bởi broker
+  */
+as
+v_isnonworkingday number;
+begin
+    begin
+        select count(1) into v_isnonworkingday from marp.tmarp_nonbusday where anonbusdte=trunc(sysdate);
+    exception
+        when no_data_found then
+        begin
+            v_isnonworkingday := 0;
+        end;
+    end;
+
+    open rs for
+      SELECT
+          to_char(a.abrkfeeid,'DD-MON-YYYY HH24:MI:SS.FF9') as ABRKFEEID,
+          b.APACKFEECDE,
+          case
+              when b.amethod = 'DAILY' then   to_char((b.afeerate),'999,999,999,999') || ' đ/ngày'
+              when b.amethod = 'MONTH' then   to_char((b.afeerate),'999,999,999,999') || ' đ/tháng'
+              when b.amethod = 'WEEK' then   to_char((b.afeerate),'999,999,999,999')  || ' đ/tuần'
+              when b.amethod = 'NAV' then  '0'  ||b.afeerate || '% GTTS ròng bình quân/tháng'
+              when b.amethod = 'GTGD' then  '0' ||b.afeerate || '% GTGD'
+          end as APACKFEENAME ,
+         (b.APACKFEENAME || ' - ' ||
+          case
+              when b.amethod = 'DAILY' then   to_char((b.afeerate),'999,999,999,999') || ' đ/ngày'
+              when b.amethod = 'MONTH' then   to_char((b.afeerate),'999,999,999,999') || ' đ/tháng'
+              when b.amethod = 'WEEK' then   to_char((b.afeerate),'999,999,999,999')  || ' đ/tuần'
+              when b.amethod = 'NAV' then  '0'  ||b.afeerate || '% GTTS ròng bình quân/tháng'
+              when b.amethod = 'GTGD' then  '0' ||b.afeerate || '% GTGD'
+          end
+          ) as APACKFEENAMEDESC,
+          b.AFEERATE,
+          b.AMETHOD,
+          case
+              when b.amethod = 'DAILY' then   to_char((b.afeerate),'999,999,999,999') || ' đ/ngày'
+              when b.amethod = 'MONTH' then   to_char((b.afeerate),'999,999,999,999') || ' đ/tháng'
+              when b.amethod = 'WEEK' then   to_char((b.afeerate),'999,999,999,999')  || ' đ/tuần'
+              when b.amethod = 'NAV' then  '0' ||b.afeerate || '% GTTS ròng bình quân/tháng'
+              when b.amethod = 'GTGD' then  '0' ||b.afeerate || '% GTGD'
+          end as ADESC,
+          b.AMINVALUE,
+          b.AMAXVALUE,
+          a.aupdby as AUPDBY ,
+          to_char(a.aupddte,'DD/MM/YYYY') as  AUPDDTE,
+          c.astatus as statusFee,
+          v_isnonworkingday as isnonworkingday,    -- check ngày hiện tại là ngày làm việc hay ngày nghỉ. 0: là ngày làm việc; 1: là ngày nghỉ lễ
+          to_char(tvdt.fnctvdt_getbussdte(sysdate, 1),'dd/mm/yyyy') as nextworkingday --nextworkingday
+
+      FROM TVDT.TTVDT_BROKERKLISTINGFEE  a
+           inner join FEE.vfee_packfee_tvdt b on a.apackfeeid = b.apackfeecde
+           left join TVDT.ttvdt_dinvestinginfo c on a.apackfeeid = c.apackfeeid
+           inner join  TVDT.TTVDT_BROKERPROFILE d on a.abrokercde = d.abrokercde
+
+      Where (a.ABROKERCDE=p_abrokercde) and d.astatus = '1';
+
+     open rs2 for
+         select (to_char(trunc(anonbusdte),'dd/mm/yyyy')) as anonbusdte
+         from marp.tmarp_nonbusday
+         where anonbusdte >= trunc(sysdate);
+
+     open rs3 for
+        select c.ABROKERCDE, c.ABROKERNAME,c.APROFILEIMAGE
+        from  tvdt.ttvdt_brokerprofile c
+        where (c.ABROKERCDE =  p_abrokercde) and c.astatus = 1;
+END;
+```
