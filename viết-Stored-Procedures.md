@@ -1348,3 +1348,8 @@ preturnmess:=sqlcode||':'||sqlerrm;
 preturncode:=-1;
 end;
 ```
+
+### 
+``sql
+
+```
