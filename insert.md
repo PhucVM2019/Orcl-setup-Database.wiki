@@ -338,3 +338,206 @@ EXCEPTION
 
 end;
 ```
+### Đăng ký tư vấn đâu tư
+```sql
+PROCEDURE sptvdt_adviceinvest_ins
+   (
+      p_acustAccount    in varchar2, -- Số TK : 058C123456
+      p_afromDate       in varchar2, -- Ngày bắt đầu hiệu lực
+      p_atoDate         in varchar2, -- Ngày kết thúc hiệu lực
+      p_acreatbyUser    in varchar2, -- Ngày tạo
+      p_abrokerCDE      in varchar2, -- BrokerCDE
+      p_apackFeeid      in varchar2, -- Mã gói phí
+      p_amethod         in varchar2, -- Phương thức: NAV, GTGD, MONTH, DAILY, WEEK
+      p_aquantity       in number,   -- Hệ số: 1 ngày, 1 tuần, 1 tháng
+      p_amount          in number,   -- Số tiền
+      p_afeerate        in float default null,   -- Tỷ lệ phí
+
+      preturncode       out number,
+      preturnMess       out varchar2
+    )
+   /*
+     - CreatBy: DucKT
+     - Description: Đăng ký tư vấn đâu tư
+     - Pages: Pages/Account/AdviceInvest_Add.aspx
+   */
+as
+  v_check      number(20);
+  v_checktvdt  number(20);
+  v_checkBr    number(20);
+  v_returnmess varchar2 (100);
+  v_returncode number(10);
+  --v_apprDate   date;
+  v_afeesatuss number (10);
+  v_fromdate date:=to_date(p_afromDate,'dd/mm/yyyy');
+  v_todate date:=to_date(p_atoDate,'dd/mm/yyyy');
+BEGIN
+   begin
+      select count(1) into v_checktvdt from ezopen.topen_dtradinginfo a where a.acustaccount = p_acustAccount and a.atrade_eztvdt = 1;
+        if(v_checktvdt=0) then
+            preturnMess:='Tài khoản chưa đăng ký dịch vụ EzTVDT !';
+            preturncode:=-1;
+        return;
+        end if;
+   end;
+   begin
+        select count(1) into v_check from TTVDT_BROKERKLISTINGFEE a where a.abrokercde = p_abrokerCDE;
+        if(v_check=0) then
+            preturnMess:='Không tồn tại Broker có ID: '||p_abrokerCDE;
+            preturncode:=-1;
+        return;
+        end if;
+
+        select count(1) into v_checkBr
+        from TVDT.TTVDT_DINVESTINGINFO a
+        where a.acustaccount = p_acustAccount
+        and a.astatus in (0,1,3)
+        and a.abrokercde = p_abrokerCDE
+        and a.atodate >= v_fromdate
+        ;
+        if(v_checkBr > 0) then
+            preturnmess:='Đã tồn tại gói đăng ký tương ứng với Broker ' || p_abrokerCDE ||' ';
+            preturncode:= -1;
+            return;
+        end if;
+    end;
+    begin
+         if ((to_char(sysdate,'hh24') >= 15) and v_fromdate = trunc(sysdate)) then
+            preturnmess:='Ngày bắt đầu hiệu lực phải là ngày làm việc kế tiếp, vui lòng thực hiện đăng ký lại! ';
+            preturncode:= -1;
+            return;
+         end if;
+    end;
+
+    begin
+        if ((to_char(sysdate,'hh24') > 14)and (to_char(sysdate,'hh24') < 16)) then
+           v_afeesatuss := 0;
+        else
+             if ((to_char(sysdate,'hh24') > 15)) then
+             v_afeesatuss := -1;
+             end if;
+        end if;
+    end;
+
+    -- treo: 1: treo,2: nhả ,3:thu khi duoc phe duyet, 4:thu cho TH dang ki online
+    if (p_amethod = 'DAILY' or p_amethod = 'MONTH' or p_amethod = 'WEEK') then
+          -- Treo phí
+          trd.sptrd_advisoryfee
+            (
+                 pclientcode=> p_acustAccount,
+                 ptvdtfeeID => '', -- Treo tien truyen id null
+                 pamount=> p_amount,
+                 ptype=> 1, -- treo: 1: treo, 2: nhả ,3:thu khi duoc phe duyet, 4:thu cho TH dang ki online
+                 perrcode=>v_returncode,
+                 preturnmess=>v_returnmess
+             );
+             if (v_returncode = 0) then -- Treo phí thành công
+                   insert into TVDT.TTVDT_DINVESTINGINFO
+                   (
+                        aid,
+                        acustaccount,
+                        acreatdate,
+                        afromdate,
+                        atodate,
+                        aaprovedate,
+                        acreatbyappr,
+                        acreatbyuser,
+                        acancelbyuser,
+                        acanceldate,
+                        abrokercde,
+                        apackfeeid,
+                        aplace,
+                        astatus,
+                        amethod,
+                        aquantity,
+                        amount,
+                        afeestatus
+                        , afeerate
+                   )
+                   values (
+                        SYSTIMESTAMP,
+                        p_acustAccount,
+                        sysdate ,
+                        v_fromdate,
+                        v_todate,
+                        null, -- v_apprDate, -- Time approve
+                        null,
+                        p_acreatbyUser,
+                        null,
+                        null,
+                        p_abrokerCDE,
+                        p_apackFeeid,
+                        0, -- 0 floor, 1 internet
+                        0, -- 0 Chờ duyệt
+                        p_amethod,
+                        p_aquantity,
+                        p_amount,
+                        v_afeesatuss
+                        ,p_afeerate
+                     );
+
+
+                 v_returncode:=sql%rowcount;
+                 v_returnmess:='Thông tin được cập nhật thành công, chờ phê duyệt!';
+             end if;
+    else
+        -- Insert thông tin
+        insert into TVDT.TTVDT_DINVESTINGINFO
+        (
+            aid,
+            acustaccount,
+            acreatdate,
+            afromdate,
+            atodate,
+            aaprovedate,
+            acreatbyappr,
+            acreatbyuser,
+            acancelbyuser,
+            acanceldate,
+            abrokercde,
+            apackfeeid,
+            aplace,
+            astatus,
+            amethod,
+            aquantity,
+            amount,
+            afeestatus
+            , afeerate
+       )
+       values (
+            SYSTIMESTAMP,
+            p_acustAccount,
+            sysdate ,
+            v_fromdate,
+            v_todate,
+            null,
+            null,
+            p_acreatbyUser,
+            null,
+            null,
+            p_abrokerCDE,
+            p_apackFeeid,
+            0, -- 0 Floor, 1 Internet
+            0, -- 0 chờ duyệt
+            p_amethod,
+            p_aquantity,
+            p_amount,
+            v_afeesatuss
+            ,p_afeerate
+         );
+
+        v_returncode:=sql%rowcount;
+        v_returnmess:='Thông tin được cập nhật thành công, chờ phê duyệt!';
+    end if;
+
+   preturncode:= v_returncode;
+   preturnMess:= v_returnmess;
+   commit;
+
+EXCEPTION
+    WHEN others THEN
+       rollback ;
+        preturncode:=-1;
+        preturnMess:=sqlcode || ': ' || sqlerrm;
+END;
+```
