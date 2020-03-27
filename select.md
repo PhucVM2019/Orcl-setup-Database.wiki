@@ -199,3 +199,74 @@ BEGIN
 
 END;
 ```
+### Danh sách KH đã ĐkTVDT
+```sql
+PROCEDURE SPTVDT_AVICEINVEST_ACTIVE(
+     p_CustAccount in varchar2 default NULL,
+     p_Branch in varchar2 default NULL,
+     p_dFrom in  varchar2 default NULL,
+     p_dTo in varchar2 default NULL,
+
+     rs out pkg_fpts_global.ref_cursor
+)
+    /*
+    -- Creator: HieuPT
+    -- Description: Danh sách KH đã ĐkTVDT
+    -- Page: eztvdt/Pages/Account/AdviceInvest_Cancel.aspx
+    */
+is
+    v_dFrom date:= to_date(p_dFrom,'dd/MM/yyyy');
+    v_dTo date:= to_date(p_dTo,'dd/MM/yyyy');
+begin
+    open rs for
+    select
+        to_char(d.aid,'DD-MON-YYYY HH24:MI:SS.FF9') as atblid,
+        d.acustaccount ACUSTACCOUNT, --tk kh
+        b.aname ANAME,              -- tên kh
+        d.abrokercde ABROKERCDE,    -- mã broker
+        d.apackfeeid APACKFEEID,    -- mã gói phí
+        (d.apackfeeid || ' - ' ||
+        case
+           when d.amethod = 'DAILY' then   to_char((c.afeerate),'999,999,999,999')  || ' đ/ngày'
+           when d.amethod = 'MONTH' then   to_char((c.afeerate),'999,999,999,999')  || ' đ/tháng'
+           when d.amethod = 'WEEK' then   to_char((c.afeerate),'999,999,999,999')  || ' đ/tuần'
+           when d.amethod = 'NAV' then  '0' ||c.afeerate || '% GTTS ròng bình quân/tháng'
+           when d.amethod = 'GTGD' then  '0' ||c.afeerate || '% GTGD'
+        end ) as  APACKFEEIDFULL,  -- mã gói phí
+        case
+           when d.amethod in( 'DAILY') then  d.aquantity || ' Ngày'
+           when d.amethod in( 'NAV','GTGD')  then ''
+           when d.amethod = 'WEEK' then  d.aquantity || ' Tuần'
+           when d.amethod = 'MONTH' then  d.aquantity || ' Tháng'
+        end as ADAYEFFECT,  --Hiệu lực
+        --d.aquantity ADAYEFFECT, --Hiệu lực
+        to_char( d.afromdate,'dd/mm/yyyy')AFROMDATE,
+        to_char(d.atodate,'dd/mm/yyyy' )  ATODATE,
+        d.acreatbyuser ACREATBYUSER, -- người tạo
+        case d.astatus
+        when -1 then 'Bị từ chối'
+        when 0 then 'Chờ phê duyệt'
+        when 1 then 'Có hiệu lực'
+        when 2 then 'hết hiệu lực'
+        end as ASTATUS,
+        d.amethod as AMETHOD   -- Loại Thu (GTGD,DAILY,WEEK,'MONTH',NAV)
+        ,b.aemail as AEMAIL -- Email của KH
+        ,b.aname as ANAME -- Tên của KH
+        ,e.aemail as AEMAILBROKER  -- Email chuyên viên
+        ,p.abrokername as ABROKERNAME -- Full Tên Broker
+        ,to_char((d.arealtodate), 'dd/MM/yyyy HH24:MI:SS') as ADDATECANCELINTER -- Ngày KH hủy online
+        --,to_date(d.arealtodate, 'yyyy-mm-dd hh24:mi:ss') ADDATECANCELINTER -- Ngày KH hủy online
+    from TTVDT_DINVESTINGINFO d
+        inner join ezopen.topen_dcustomerinfo b on d.acustaccount = b.acustaccount
+        inner join fee.vfee_packfee_tvdt c on c.APACKFEECDE = d.apackfeeid
+        inner join fee.vfee_broker e on e.abrokercde = d.abrokercde
+        inner join tvdt.ttvdt_brokerprofile p on p.abrokercde = d.abrokercde
+    where (d.acustaccount = p_CustAccount or p_CustAccount = '058C' or p_CustAccount is null)
+        and (b.acostcenter = p_Branch OR p_Branch = 0)
+        and (d.astatus  in (1,3) )--Tình trạng: 0 chờ phê duyệt, -1 bị từ chối, 1 có hiệu lực, 2  Hết hiệu lực
+        and (trunc(d.acreatdate) >= v_dFrom or p_dFrom IS NULL)
+        and (trunc(d.acreatdate) <= v_dTo or p_dTo IS NULL)
+        and p.astatus = 1 -- Broker: 1 Hieu luc, 2 het hieu luc
+    order by d.atodate desc;
+end;
+```
