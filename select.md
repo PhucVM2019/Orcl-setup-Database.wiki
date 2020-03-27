@@ -474,3 +474,55 @@ BEGIN
 
 END;
 ```
+
+### lấy thông tin gửi mail cho khách hàng
+```sql
+PROCEDURE sptvdt_get_info_sent_mail
+   (
+        p_abrokercde   in varchar2 default NULL, --id broker
+        p_acustaccount in varchar2 default NULL, --stk khách hàng
+        p_apackfeeid   in varchar2 default NULL, --mã gói phí
+
+        preturncode out number,
+        rs          OUT pkg_fpts_global.ref_cursor
+   )
+   IS
+    /*
+    -- Creator: 2019-11-28 10:21:21 PhucVM
+    -- Description: lấy thông tin để gửi mail cho khách hàng.
+    */
+BEGIN
+    open rs for
+       select  to_char(a.aid,'DD-MON-YYYY HH24:MI:SS.FF9') as atblid,
+                a.acustaccount as ACUSTACCOUNT,
+                b.aname        as ANAME,
+                a.abrokercde   as ABROKERCDE,
+                a.apackfeeid   as APACKFEEID ,
+                c.apackfeename,
+                to_char( a.afromdate,'dd/mm/yyyy')as AFROMDATE,
+                to_char(a.atodate,'dd/mm/yyyy' )  as ATODATE,
+                a.amethod          as AMETHOD ,
+                NVL(a.aquantity,0) as AQUANTITY ,
+                NVL(a.amount,0)    as AMOUNT ,
+                a.astatus,
+                e.abrokername as ABROKERNAME,
+                e.aemail      as AEMAIL ,
+                e.aphone      as APHONE ,
+                f.askype      as ASKYPE,
+                b.aemail      as AEMAILTO,
+                c.adesc       as ADESC
+
+      from TTVDT_DINVESTINGINFO a
+            inner join ezopen.topen_dcustomerinfo b on a.acustaccount = b.acustaccount
+            inner join fee.vfee_packfee_tvdt c on c.APACKFEECDE = a.apackfeeid
+            --left join fee.vfee_broker e on e.abrokercde = a.abrokercde
+            inner join fee.tfee_broker e on a.abrokercde = e.abrokercde
+            inner join TTVDT_BROKERPROFILE f on f.abrokercde = a.abrokercde
+
+      where a.abrokercde     = p_abrokercde
+          and a.acustaccount = p_acustaccount
+          and a.apackfeeid   = p_apackfeeid
+          and ( a.astatus    = 1 OR a.astatus = 3);
+        preturncode:=1;
+END;
+```
