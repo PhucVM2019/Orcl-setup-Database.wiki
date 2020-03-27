@@ -579,3 +579,123 @@ EXCEPTION
 commit;
 END;
 ```
+
+### Đăng ký tư brofile chuyên viên web( ezDisCus), phần đăng ký sử dụng dịch vụ
+```sql
+PROCEDURE sptvdt_aviceinves_web_insert
+   (
+         p_aid          IN timestamp,
+         p_acustaccount IN varchar2  DEFAULT NULL,  --số tk khách
+         p_afromdate    IN varchar2  DEFAULT NULL,  --ngày bắt đầu hiệu lực    // ngày lưu là ngày bắt đầy hiệu lực
+         p_atodate      IN varchar2  DEFAULT NULL,  --ngay kết thúc hiệu lực
+         p_abrokercde   IN varchar2  DEFAULT NULL,  --ID Broker
+         p_apackfeeid   IN varchar2  DEFAULT NULL,  --mã gói phí
+         p_amethod      IN varchar2  DEFAULT NULL,  --Loại Thu (GTGD,DAILY,WEEK,'MONTH',NAV)
+         p_aquantity    IN varchar2  DEFAULT NULL,  --số lượng: Ngày, tuần, tháng
+         p_amount       IN varchar2  DEFAULT NULL,  --tổng số tiền gói dịch vụ
+         p_status       IN varchar2  DEFAULT NULL,  --trạng thái ( 0 chờ phê duyệt, -1 bị từ chối, 1 có hiệu lực, 2  Hết hiệu lực, 3 chờ xử lý)
+         p_afeestatus   IN number,
+         p_afeerate     IN number,
+         p_type     in number,  --1: Cập nhật ngày thu là ngay hiện tại, -1: Không cập nhật
+
+         preturncode OUT number,
+         preturnMess OUT varchar2
+   )
+    /*
+     - 2019-09-03 16:24:38 PhucVM
+     - Description: Đăng ký tư brofile chuyên viên web( ezDisCus), phần đăng ký sử dụng dịch vụ
+     - lưu vào trong TDVT
+        ASTATUS --> Tình trạng: 0 chờ phê duyệt, -1 bị từ chối, 1 có hiệu lực, 2  Hết hiệu lực, 3 chờ xử lý
+        AMETHOD  -> Loại Thu (GTGD,DAILY,WEEK,'MONTH',NAV)
+   */
+as
+    v_check number(20);
+    v_checkfee1 number(20);
+    v_checkfee0 number(20);
+    v_fromdate date:=to_date(p_afromdate,'dd/mm/yyyy');
+    v_todate date:=to_date(p_atodate,'dd/mm/yyyy');
+    v_apayfixdate date;
+    v_apayfixuser varchar2(100);
+
+BEGIN
+     Begin
+           select count(1) into v_check from FEE.VFEE_BROKER a where a.abrokercde = p_abrokercde;
+            if(v_check=0) then
+                preturnMess:='Không tồn tại Broker có ID: '||p_abrokercde;
+                preturncode:=-1;
+                return;
+            end if;
+     END;
+
+      Begin
+            select count(1) into v_checkfee0 from TVDT.TTVDT_DINVESTINGINFO a
+            where a.acustaccount = p_acustAccount  and a.ABROKERCDE = p_abrokercde and a.astatus in (0,1,3) and a.ATODATE >= v_fromdate;
+             if(v_checkfee0 > 0) then
+                preturnmess:='Quý khách đã sử dụng 1 dịch vụ của TVDT của chuyên viên TVDT ' || p_abrokercde ||' nên không thể đăng ký thêm cho đến khi gói phí hết hiệu lực !';
+                preturncode:= -1;
+                return;
+            end if;
+      END;
+
+      if (p_type =1 ) then
+        v_apayfixdate:=sysdate;
+        v_apayfixuser:=p_acustaccount;
+      else
+        v_apayfixdate:='';
+        v_apayfixuser:='';
+      end if;
+
+     INSERT INTO TVDT.TTVDT_DINVESTINGINFO(
+        AID,
+        ACUSTACCOUNT,
+        ACREATDATE,
+        AFROMDATE,
+        ATODATE,
+        aaprovedate,
+        acreatbyappr,
+        acreatbyuser,
+        ABROKERCDE,
+        APACKFEEID,
+        APLACE,
+        ASTATUS,
+        AMETHOD,
+        AQUANTITY,
+        AMOUNT,
+        AFEESTATUS,
+        AFEERATE,
+        APAYFIXDATE,
+        APAYFIXUSER
+
+
+     )VALUES(
+        p_aid,
+        p_acustaccount,
+        SYSDATE,
+        v_fromdate,--TO_DATE(p_afromdate,'DD/MM/YYYY'),
+        v_todate,--TO_DATE(p_atodate,'DD/MM/YYYY'),
+        SYSDATE,
+        p_acustaccount,
+        p_acustaccount,
+        p_abrokercde,
+        p_apackfeeid,
+        1,
+        p_status,
+        p_amethod,
+        p_aquantity,
+        p_amount,
+        p_afeestatus,
+        p_afeerate,
+        v_apayfixdate,
+        v_apayfixuser
+     );
+   preturncode:=1;
+   preturnMess:='Quý khách đăng ký thành công';
+
+   EXCEPTION
+    WHEN others THEN
+       rollback ;
+        preturncode:=-1;
+        preturnMess:=sqlcode || ': ' || sqlerrm;
+
+END;
+```
