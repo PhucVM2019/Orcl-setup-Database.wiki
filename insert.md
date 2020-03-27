@@ -541,3 +541,41 @@ EXCEPTION
         preturnMess:=sqlcode || ': ' || sqlerrm;
 END;
 ```
+### hủy dịch vụ
+```sql
+PROCEDURE sptvdt_avice_cancel_insert
+(
+     p_acustaccount IN varchar2 DEFAULT NULL, --TK KH 058C456789
+     p_opinion In   varchar2 DEFAULT NULL, ---Rate comment
+
+     pErrCode out number,
+     preturnMess out varchar2
+)
+  as
+ /*
+    -- Creator: 2019-09-12 15:34:25 PhucVM
+    --insert đánh giá khi khách hủy dịch vụ
+ */
+BEGIN
+ INSERT INTO TVDT.TTVDT_DREPORTRATE(
+    AREPORTRATEID,
+    ACUSTACCOUNT,
+    ARATECMT,
+    ACREATEDATE
+ )values(
+    SYSTIMESTAMP,
+    p_acustaccount,
+    p_opinion,
+    sysdate
+ );
+
+   pErrCode:=1;
+   preturnMess:='Quý khách đã hủy dịch vụ thành công';
+EXCEPTION
+    WHEN OTHERS THEN
+        ROLLBACK;
+        pErrCode:=-1;
+        preturnMess:=sqlcode || ': ' || sqlerrm;
+commit;
+END;
+```
