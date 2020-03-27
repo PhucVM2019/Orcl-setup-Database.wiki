@@ -50,3 +50,89 @@ begin
     order by acustaccount;
 end;
 ```
+### Báo cáo chi tiết đăng ký dịch vụ TVDT
+```sql
+PROCEDURE sptvdt_adviceinvest_search (
+    p_CustAccount   in varchar2,
+    p_Branch        in varchar2 default null, -- Chi nhánh:  1: Hà Nội, 2: Hồ Chí Minh, 3: Đà Nẵng
+    p_Astatus       in varchar2 default null, -- Tình trạng:  1: Hiệu lực, 2: Hết hiệu lực, -2: Tất cả
+    p_dFrom         in varchar2 default NULL, -- Từ ngày
+    p_dTo           in varchar2 default NULL, -- Đến ngày
+    p_aplace        in varchar2 default null, -- Nơi đăng ký:  0: FLOOR; 1: INTERNET; 2: Tất cả
+    p_aBrokerID     in varchar2 default null, -- BrokerCDE
+    rs out pkg_fpts_global.ref_cursor
+)
+    /*
+     - CreatBy: HieuPT
+     - Description: Báo cáo chi tiết đăng ký dịch vụ TVDT
+     - Pages: Pages/Account/AdviceInvest_Search.aspx
+    */
+is
+    v_dFrom date:= to_date(p_dFrom,'dd/MM/yyyy');
+    v_dTo date:= to_date(p_dTo,'dd/MM/yyyy');
+begin
+    open rs for
+    select
+        to_char(d.aid,'DD-MON-YYYY HH24:MI:SS.FF9') as atblid,
+        d.acustaccount ACUSTACCOUNT, --tk kh
+        b.aname ANAME,              -- tên kh
+        d.apackfeeid APACKFEEID,    -- mã gói phí
+        d.amethod AMETHOD,          -- loại phí
+        case
+           when d.amethod = 'DAILY' then   to_char((f.afeerate),'999,999,999,999')  || ' đ/ngày'
+           when d.amethod = 'MONTH' then   to_char((f.afeerate),'999,999,999,999')  || ' đ/tháng'
+           when d.amethod = 'WEEK' then   to_char((f.afeerate),'999,999,999,999')  || ' đ/tuần'
+           when d.amethod = 'NAV' then  '0' ||f.afeerate || '% GTTS ròng bình quân/tháng'
+           when d.amethod = 'GTGD' then  '0' ||f.afeerate || '% GTGD'
+        end as ADESC,  -- biểu phí
+        --f.adesc ADESC,              -- biểu phí
+        d.abrokercde ABROKERCDE,    -- mã broker
+        c.abrokername ABROKERNAME,  -- Tên Broker
+        to_char(d.acreatdate,'dd/mm/yyyy') ACREATEDATE,    -- ngày tạo
+        d.acreatbyuser ACREATBYUSER, -- người tạo
+        case d.aplace --Nơi đăng ký:  0 (Floor); 1 (Internet)
+        when 0 then 'Floor'
+        when 1 then 'Internet'
+        end as APLACE,
+        to_char(d.aaprovedate,'dd/mm/yyyy')   AAPROVEDATE,    --ngày phê duyệt
+        d.acreatbyappr  ACREATEBYAPPR,   -- người phê duyệt
+        case
+           when d.amethod in( 'DAILY','NAV','GTGD') then  d.aquantity || ' Ngày'
+           when d.amethod = 'WEEK' then  d.aquantity || ' Tuần'
+           when d.amethod = 'MONTH' then  d.aquantity || ' Tháng'
+        end as ADAYEFFECT,  -- Ngày hiệu lực
+        to_char(d.acanceldate,'dd/MM/yyyy') ACANCELDATE,   -- ngày hủy
+        d.acancelbyuser ACANCELBYUSER,   --người hủy
+        case d.astatus
+        when -1 then 'Bị từ chối'
+        when 0 then 'Chờ phê duyệt'
+        when 1 then 'Có hiệu lực'
+        when 2 then 'Hết hiệu lực'
+        when 3 then 'Chờ hiệu lực'
+        end as ASTATUS,
+        d.acomment ACOMMENTFULL, -- ý kiến kh
+        case
+            when length(d.acomment) > 50 then substr(d.acomment,0,40) || ' ...'
+        else d.acomment
+        end as ACOMMENT -- ý kiến kh ngắn
+        ,to_char(d.afromdate,'dd/mm/yyyy')as afromdate
+        ,to_char(d.atodate,'dd/mm/yyyy') as atodate
+        ,to_char(d.aaprovedate,'dd/mm/yyyy') as aaprovedate
+        ,to_char((d.arealtodate), 'dd/MM/yyyy HH24:MI:SS') as ADDATECANCELINTER -- ngày hủy
+        ,to_char(d.arejectdate,'dd/MM/yyyy') AREJECTDATE,   -- ngày reject
+        d.arejectbyuser AREJECTBYUSER   --người reject
+
+    from TTVDT_DINVESTINGINFO d
+        inner join ezopen.topen_dcustomerinfo b on d.acustaccount = b.acustaccount
+        inner join FEE.vfee_packfee_tvdt f on d.apackfeeid = f.apackfeecde
+        inner join tvdt.ttvdt_brokerprofile c on d.abrokercde = c.abrokercde
+    where (d.acustaccount = p_CustAccount or p_CustAccount = '058C' or p_CustAccount is null )
+        and (b.acostcenter = p_Branch OR p_Branch = 0)
+        and (d.astatus = p_Astatus or p_Astatus = -2)
+        and (trunc(d.acreatdate) >= v_dFrom or p_dFrom is null)
+        and (trunc(d.acreatdate) <= v_dTo or p_dTo is null)
+        and (d.aplace = p_aplace or p_aplace = 2 or p_aplace is null)
+        and  (d.abrokercde = p_aBrokerID or p_aBrokerID is null)
+    order by d.acreatdate desc;
+end;
+```
