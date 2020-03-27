@@ -399,3 +399,34 @@ begin
         where (c.ABROKERCDE =  p_abrokercde) and c.astatus = 1;
 END;
 ```
+### kiểm tra đã sử dụng dịch vụ tư vấn đầu tư chưa.
+```sql
+PROCEDURE sptvdt_check_tvdt
+   (
+    p_aclientcode in varchar2, -- So TK: 058C123456
+
+    p_returncode out number ,
+    p_returnMess out varchar2
+)
+   IS
+   v_checktvdt number(10);
+/*
+    -- Creat by: PHUCVM
+    -- Description:kiểm tra đã sử dụng dịch vụ tư vấn đầu tư chưa.
+*/
+BEGIN
+    select count(1) into v_checktvdt
+    from ezopen.topen_dtradinginfo a
+    where a.acustaccount = p_aclientcode and a.atrade_eztvdt = 1;
+
+    if(v_checktvdt > 0) then
+        p_returnMess:='Tài khoản đã đăng ký sử dụng dịch vụ tư vấn đầu tư';
+        p_returncode:=1;
+        return;
+    else
+        p_returnMess:='Tài khoản chưa ký đăng ký dịch vụ tư vấn đầu tư';
+        p_returncode:=-1;
+        return;
+    end if;
+END;
+```
