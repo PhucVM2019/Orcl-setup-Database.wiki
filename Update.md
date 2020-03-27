@@ -205,4 +205,64 @@ Exception
         values ( SYSTIMESTAMP ,SYSTIMESTAMP, 'tvdt_reject', p_returncode,p_returnMess, sysdate );
 end;
 ```
+### Đăng ký dịch vụ EzTVDT qua Internet
+```sql
+PROCEDURE sptvdt_adviceinvest_online
+(
+    p_aclientcode in varchar2, -- So TK: 058C123456
+    p_returncode out number ,
+    p_returnmess out varchar2
+)
+/*
+    -- Creat by: DucKT
+    -- Description: Đăng ký dịch vụ EzTVDT qua Internet
+*/
+IS
+v_check number(10);
+v_checreg number(10);
+BEGIN
+    begin
+        select count(1) into v_check
+        from ezopen.topen_dtradinginfo
+        where  acustaccount = p_aclientcode
+        ;
+    end;
+    begin
+        select count(1) into v_checreg
+        from ezopen.topen_dtradinginforeg
+        where  acustaccount = p_aclientcode
+        ;
+    end;
 
+    if (v_check = 0) then
+        p_returncode := -1;
+        p_returnmess := 'Tài khoản không tồn tại tại bảng topen_dtradinginfo ';
+        return;
+    end if;
+
+    if (v_checreg = 0) then
+        p_returncode := -1;
+        p_returnmess := 'Tài khoản không tồn tại tại bảng topen_dtradinginforeg ';
+        return;
+    end if;
+
+    update ezopen.topen_dtradinginfo d
+        set d.atrade_eztvdt = 1
+    where d.acustaccount = p_aclientcode;
+
+    update ezopen.topen_dtradinginforeg b
+        set b.atrade_eztvdtuser = p_aclientcode,
+        b.atrade_eztvdtdate = sysdate
+    where b.acustaccount = p_aclientcode;
+
+
+    p_returncode:=sql%rowcount;
+    p_returnmess:='SUCCESS';
+
+    exception
+    when others then
+        rollback;
+        p_returncode:=-1;
+        p_returnmess:=sqlcode || ': ' || sqlerrm;
+END;
+```
