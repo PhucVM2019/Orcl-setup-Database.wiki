@@ -136,3 +136,66 @@ begin
     order by d.acreatdate desc;
 end;
 ```
+### Danh sách gói phí khách hàng đăng ký
+```sql
+PROCEDURE sptvdt_aviceinvesres_list
+(
+  p_custaccount in varchar2,
+  rs out pkg_fpts_global.ref_cursor
+)
+/*
+ - CreatBy: DucKT
+ - Description: Danh sách gói phí khách hàng đăng ký
+ - Pages: Pages/Account/AdviceInvest_Add.aspx
+*/
+as
+
+BEGIN
+
+    OPEN rs FOR
+    select
+            to_char(d.aid,'DD-MON-YYYY HH24:MI:SS.FF9') as atblid,
+            d.acustaccount ACUSTACCOUNT, --tk kh
+            b.aname ANAME,              -- tên kh
+            d.abrokercde ABROKERCDE,    -- mã broker
+           -- d.apackfeeid APACKFEEID,    -- mã gói phí
+            (d.apackfeeid || ' - ' || c.ADESC ) APACKFEEID,
+            to_char( d.afromdate,'dd/mm/yyyy') AFROMDATE,      --
+            to_char(d.atodate,'dd/mm/yyyy' )  ATODATE,
+            d.acreatbyuser ACREATBYUSER, -- người tạo
+            d.amethod as AMETHOD ,  -- Loại Thu (GTGD,DAILY,WEEK,'MONTH',NAV)
+            case
+               when d.amethod in( 'DAILY') then  d.aquantity || ' Ngày'
+               when d.amethod in( 'NAV','GTGD')  then ''
+               when d.amethod = 'WEEK' then  d.aquantity || ' Tuần'
+               when d.amethod = 'MONTH' then  d.aquantity || ' Tháng'
+            end as ADAYEFFECT,  --Hiệu lực
+            NVL(d.aquantity,0) as AQUANTITY ,  -- Số lượng
+            NVL(d.amount,0) as AMOUNT ,  -- Số tiền
+            case d.astatus
+            when -1 then 'Bị từ chối'
+            when 0 then 'Chờ phê duyệt'
+            when 1 then 'Có hiệu lực'
+            when 2 then 'hết hiệu lực'
+            when 3 then 'Chờ hiệu lực'
+            end as ASTATUS,
+           (d.apackfeeid || ' - ' ||
+            case
+               when d.amethod = 'DAILY' then   to_char((c.afeerate),'999,999,999,999')  || ' đ/ngày'
+               when d.amethod = 'MONTH' then   to_char((c.afeerate),'999,999,999,999')  || ' đ/tháng'
+               when d.amethod = 'WEEK' then   to_char((c.afeerate),'999,999,999,999')  || ' đ/tuần'
+               when d.amethod = 'NAV' then  '0' ||c.afeerate || '% GTTS ròng bình quân/tháng'
+               when d.amethod = 'GTGD' then  '0' ||c.afeerate || '% GTGD'
+            end ) as  APACKFEEIDFULL  -- mã gói phí
+
+    from TVDT.TTVDT_DINVESTINGINFO d
+        inner join ezopen.topen_dcustomerinfo b on d.acustaccount = b.acustaccount
+        inner join fee.vfee_packfee_tvdt c on c.APACKFEECDE = d.apackfeeid
+    where d.acustaccount = p_custaccount
+    and d.astatus in( 0,3)
+    and d.aplace = 0 -- Floor
+    order by d.atodate desc
+    ;
+
+END;
+```
