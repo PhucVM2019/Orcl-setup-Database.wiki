@@ -246,6 +246,7 @@ EXCEPTION
 commit;
 END;
 ```
+
 ### Lấy thông tin khách hàng in biểu mẫu
 ```sql
 PROCEDURE SPRPT_AVICEINVEST
@@ -331,7 +332,8 @@ BEGIN
         left join FEE.vfee_packfee_tvdt d on a.apackfeeid = d.apackfeecde
     where a.acustaccount = p_acustaccount and a.aid = v_atblid;
 
-END;```
+END;
+```
 
 ### Lịch sử thay đổi thông tin của chuyên viên
 ```sql
@@ -408,6 +410,7 @@ BEGIN
 
 END;
 ```
+
 ### insert Lưu thông tin thay đổi của Broker
 ```sql
 PROCEDURE SPTTVDT_BROFILEHIS_UPDATE
