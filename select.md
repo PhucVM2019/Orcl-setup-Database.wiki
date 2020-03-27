@@ -430,3 +430,47 @@ BEGIN
     end if;
 END;
 ```
+### lấy ra thông tin người dùng và broker để gửi mail cho khách hàng khi khách hủy dùng dịch vụ online
+```sql
+PROCEDURE sptvdt_delete_info_sent_mail
+   (
+      p_atblid        in varchar2,
+      p_acancelbyuser in varchar2 default null,
+      rs OUT pkg_fpts_global.ref_cursor
+     )
+   IS
+   /*
+     - 2019-08-16 18:21:28 PhucVM
+     - lấy ra thông tin người dùng và broker để gửi mail cho khách hàng khi khách hủy dùng dịch vụ online
+   */
+    v_check  number(10);
+    v_atblid timestamp(9);
+    DSC      varchar (512);
+
+BEGIN
+      v_atblid:=TO_TIMESTAMP(p_atblid,'DD-MON-YYYY HH24:MI:SS.FF9');
+      begin
+        select count(1) into v_check
+        from ttvdt_dinvestinginfo a
+        where a.aid = v_atblid;
+    end;
+    --Không có tài khoản nào đăng ký TVDT thì return luôn
+    if(v_check =0 ) then
+        return;
+    end if;
+
+    begin
+    OPEN rs FOR
+        select b.aname,
+               b.aemail      as EMAILCUSTOMER,
+               e.aemail      as EMAILBROKER,
+               e.abrokername as ABROKERNAME
+        from  ttvdt_dinvestinginfo a
+             inner join ezopen.topen_dcustomerinfo b on a.acustaccount = b.acustaccount
+             --left join fee.vfee_broker e on e.abrokercde = a.abrokercde
+             inner join fee.tfee_broker e on a.abrokercde = e.abrokercde
+        where a.aid = v_atblid;
+    end;
+
+END;
+```
