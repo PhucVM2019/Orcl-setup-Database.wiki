@@ -1,5 +1,7 @@
-# 1. Tạo schema
-làm theo các bước sau
+# 1. Tạo schema 
+**_Lưu ý, các quyền này chỉ được viết trên user nào có quyền ví dụ user System...._**
+
+-Làm theo các bước sau
 - B1: tạo
 ```sql
 create user schema_name identified by schema_password
