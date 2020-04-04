@@ -1,14 +1,14 @@
 # 1. Tạo schema
 làm theo các bước sau
-- B1tạo
+- B1: tạo
 ```sql
 create user schema_name identified by schema_password
 ```
-- B2: cấp quyền đăng nhập vào scheama vừa tạo 
+- B2: Cấp quyền đăng nhập vào scheama vừa tạo 
 ```sql
  grant create session to schema_name; 
 ```
-- B3:  Cấp vùng nhớ cho Schema: 
+- B3:  Cấp vùng nhớ cho Schema(tùy theo mục đích mà có thể cấp từ 100 - 200M): 
 ```sql
 ALTER USER PHUCVMTEST quota 100M on users
 ```
