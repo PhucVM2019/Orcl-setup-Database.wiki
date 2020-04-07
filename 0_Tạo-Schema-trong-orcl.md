@@ -62,3 +62,10 @@ grant create tablespace to phucvmtest with admin option
  select * from session_privs
 ```
 ===> sau 5 bước là có thể tạo bảng, tạo sp, function, view trong Schema vừa tạo
+---
+select colum table
+```.sql
+SELECT table_name, column_name, data_type, data_length
+FROM USER_TAB_COLUMNS
+WHERE table_name = 'test.tbl_news'
+```
