@@ -67,5 +67,5 @@ select colum table
 ```.sql
 SELECT table_name, column_name, data_type, data_length
 FROM USER_TAB_COLUMNS
-WHERE table_name = 'test.tbl_news'
+WHERE table_name = 'TEN_BANG_VIET_HOA'
 ```
